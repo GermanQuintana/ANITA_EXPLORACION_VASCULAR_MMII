@@ -1,0 +1,16 @@
+node_modules/
+.DS_Store
+.playwright-cli/
+tmp/
+output/
+*.app/
+*.zip
+*.pdf
+*.png
+*.wav
+*.mp3
+*.m4a
+*.env
+.env*
+*.cartovena
+*.log
