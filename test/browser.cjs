@@ -159,6 +159,21 @@ const { chromium } = require('playwright-core'),
     });
     await start();
     await click('mic');
+    const hear = (text) => page.evaluate((s) => window.hear(s), text);
+    await hear(
+      'Safena magna derecha en muslo incompetente de seis milímetros con reflujo de uno coma ocho segundos.',
+    );
+    await hear('Safena magna en pierna competente de cuatro milímetros.');
+    assert.equal(await page.locator('[data-measure="m"]').textContent(), 'Ø 6 mm · 1,8 s');
+    assert.equal(await page.locator('[data-measure="l"]').textContent(), 'Ø 4 mm');
+    await hear('Válvula terminal de la safena magna incompetente, 1,2 segundos');
+    assert.equal(await page.locator('[data-measure="tm"]').textContent(), '1,2 s');
+    await hear('Ver mapa');
+    assert(await page.locator('[data-measure="l"]').isVisible());
+    await hear('deshacer');
+    await hear('deshacer');
+    await hear('deshacer');
+    assert.equal(await page.locator('[data-measure]').count(), 0);
     for (let s of [
       'Derecha',
       'Femoral común permeable y competente.',

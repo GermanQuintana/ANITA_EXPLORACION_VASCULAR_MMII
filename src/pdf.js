@@ -189,9 +189,9 @@ async function createPDF(o, ls, unresolved, reviewed) {
         8.7,
         bold,
         k === tr('Incompetentes')
-          ? '#b82e40'
+          ? palette.bad
           : k === tr('Competentes')
-            ? '#00755e'
+            ? palette.good
             : k === tr('Trombosis')
               ? '#7031a5'
               : sub,
@@ -313,9 +313,9 @@ async function createPDF(o, ls, unresolved, reviewed) {
             i === 1 && d.val ? bold : reg,
             i === 1 && d.val
               ? d.val === 'Competente'
-                ? '#00755e'
+                ? palette.good
                 : d.val === 'Incompetente'
-                  ? '#bd3341'
+                  ? palette.bad
                   : ink
               : i === 1 || lines[0] === '—'
                 ? sub

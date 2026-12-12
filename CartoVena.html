@@ -1396,6 +1396,19 @@ label > textarea {
     display: none;
   }
 }
+
+.dark .anatomy text[data-status='good'] {
+  fill: #8bbaff;
+}
+.dark .anatomy text[data-status='bad'] {
+  fill: #ff909c;
+}
+.dark .anatomy text[data-status='clot'] {
+  fill: #d7adff;
+}
+.dark .anatomy text[data-status='other'] {
+  fill: #f4c679;
+}
 </style>
 </head>
 <body>
@@ -1461,7 +1474,7 @@ const fresh = () => ({
   strokes: { D: [], I: [] },
   demo: false,
 });
-const palette = { empty: '#457ddd', good: '#07967a', bad: '#e04956', clot: '#874cc8', other: '#c07c18' };
+const palette = { empty: '#b2b9c3', good: '#155ee1', bad: '#d52a3e', clot: '#874cc8', other: '#c07c18' };
 const legend = {
   empty: 'Sin valorar',
   good: 'Competente',
@@ -2027,6 +2040,8 @@ const words = {
   'Vista posterior': 'Posterior view',
   'Accesoria posterior': 'Posterior accessory',
   'Extensión craneal': 'Thigh extension',
+  'Magna · muslo': 'GSV · thigh',
+  'Magna · pierna': 'GSV · leg',
   'Magna · rodilla': 'GSV · knee',
   'Safena magna': 'Great saphenous',
   Peroneas: 'Peroneal',
@@ -2215,37 +2230,78 @@ const meshA =
 const meshB =
   'M-35 100 Q-4 86 -16 55 M-16 55 Q-28 68 -35 57 M-15 72 Q6 81 13 112 T28 155 Q40 174 32 188 M21 138 Q40 113 40 95 M-13 166 Q4 144 -3 129 M-26 168 Q-30 186 -15 214 L-22 241 M13 224 Q20 201 30 195 M-9 243 Q8 247 22 239 M-9 261 Q-21 248 -27 266 M6 276 Q26 258 26 285 T31 305 M-5 281 Q-16 295 -24 288 M4 327 Q-3 312 -17 335 M24 352 Q31 365 18 388 M-16 367 Q-23 373 -15 399 T-9 447 M4 412 Q14 391 23 383 M4 434 Q-4 450 -8 474 M12 458 Q5 481 -11 491 M-7 239 Q-12 228 -5 219 M-28 110 Q-16 101 -12 97 M4 184 Q20 160 19 153 M-22 316 Q-16 306 -11 310 M-8 388 Q-16 398 -18 415 M13 370 Q24 374 23 382';
 const labelA = [
-  ['fc', 'Femoral común', 9, 54, 63],
-  ['sf', 'Unión safenofemoral', 24, 80, 103],
-  ['fp', 'Femoral profunda', -24, 142, 148],
-  ['f', 'Femoral', -1, 188, 190],
-  ['m', 'Safena magna', 29, 214, 231],
-  ['k', 'Magna · rodilla', 23, 263, 274],
-  ['ta', 'Tibiales anteriores', -10, 332, 328],
-  ['p', 'Perforantes', 20, 352, 374],
-  ['tp', 'Tibiales posteriores', 6, 413, 420],
+  ['fc', 'Femoral común', 9.3, 54, 53],
+  ['sf', 'Unión safenofemoral', 24.6, 79, 95],
+  ['fp', 'Femoral profunda', -24.3, 142, 138],
+  ['a', 'Safena anterior', -14, 167, 181],
+  ['f', 'Femoral', -0.3, 209, 224],
+  ['m', 'Magna · muslo', 26.2, 235, 267],
+  ['k', 'Magna · rodilla', 27, 285, 310],
+  ['ta', 'Tibiales anteriores', -10, 332, 353],
+  ['p', 'Perforantes', 20, 352, 396],
+  ['tp', 'Tibiales posteriores', 5, 413, 439],
+  ['l', 'Magna · pierna', 12, 453, 482],
 ];
 const labelB = [
-  ['ap', 'Accesoria posterior', -27, 137, 103],
-  ['g', 'Giacomini', 7, 179, 161],
-  ['ex', 'Extensión craneal', 14, 222, 210],
-  ['po', 'Poplítea', -7, 248, 249],
-  ['sp', 'Unión safenopoplítea', 6, 273, 289],
-  ['gl', 'Gemelares laterales', 24, 327, 331],
-  ['so', 'Sóleas', 8, 375, 374],
-  ['s', 'Safena menor', 4, 417, 415],
-  ['pe', 'Peroneas', 12, 440, 458],
+  ['ap', 'Accesoria posterior', -26.5, 137, 95],
+  ['g', 'Giacomini', 6.6, 179, 138],
+  ['ex', 'Extensión craneal', 12, 211, 181],
+  ['po', 'Poplítea', -7, 248, 224],
+  ['sp', 'Unión safenopoplítea', 6, 273, 267],
+  ['gm', 'Gemelares mediales', -20.3, 315, 310],
+  ['gl', 'Gemelares laterales', 24.8, 338, 353],
+  ['so', 'Sóleas', 8, 375, 396],
+  ['s', 'Safena menor', 3.1, 417, 439],
+  ['pe', 'Peroneas', 12, 440, 482],
 ];
+// These tributaries and valves have dedicated callouts in the enlarged view.
+const detailOnly = ['ep', 'pu', 'ci', 'tm', 'pm', 'ts', 'ps'];
+function annotation(d = {}) {
+  const values = [d.mm && 'Ø ' + measure(d.mm, 'mm'), measure(d.sec, 's')].filter(Boolean);
+  if (!values.length) return d.throm === 'Presente' ? tr('Trombosis') : tr(d.val || '');
+  return values.join(' · ');
+}
 function drawing(leg, data, unions = false) {
   const key = leg + (unions ? 'u' : 'a'),
     m = leg === 'D' ? 1 : -1;
   const color = (id) => palette[state(data[leg][id])];
+  function label(id, name, x, cy, anchor, wide = false) {
+    const d = data[leg][id] || {},
+      status = state(d);
+    const colorText = status === 'empty' ? '#415471' : status === 'other' ? '#935b0b' : color(id);
+    const note = annotation(d);
+    const lines =
+      !wide && name.length > 15 && name.includes(' ')
+        ? [name.slice(0, name.lastIndexOf(' ')), name.slice(name.lastIndexOf(' ') + 1)]
+        : [name];
+    const y = cy + 4 - (lines.length - 1) * 6.5 - (note ? 6.5 : 0);
+    const width = wide ? 168 : 116;
+    const sized = (s, pt) => Math.min(pt, width / (0.56 * s.length)).toFixed(1);
+    const title = tr(byId[id].name) + ' · ' + details({ ...d, note: '' });
+    const names = lines
+      .map(
+        (l, i) => `<tspan x="${x}" y="${y + i * 13}" font-size="${sized(l, wide ? 13 : 12.1)}">${l}</tspan>`,
+      )
+      .join('');
+    const values = note
+      ? `<tspan data-measure="${id}" x="${x}" y="${y + lines.length * 13}" font-size="${sized(note, 11.8)}" font-weight="650">${note}</tspan>`
+      : '';
+    return `<title>${title}</title><text x="${x}" y="${y}" data-status="${status}" text-anchor="${anchor}" fill="${colorText}" font-weight="500">${names}${values}</text>`;
+  }
   const defs = `<defs><linearGradient id="skin${key}"><stop stop-color="#bfcfe0"/><stop offset=".14" stop-color="#e0e9f4"/><stop offset=".31" stop-color="#eff4fa"/><stop offset=".58" stop-color="#f8fbff"/><stop offset=".79" stop-color="#e8eff7"/><stop offset="1" stop-color="#c1d1e4"/></linearGradient><linearGradient id="fade${key}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs>`;
   function channel([id, path, w, dash = '']) {
-    const c = color(id),
-      active = state(data[leg][id]) !== 'empty',
+    const d = data[leg][id] || {};
+    const c =
+        d.val === 'Competente'
+          ? palette.good
+          : d.val === 'Incompetente'
+            ? palette.bad
+            : state(d) === 'other'
+              ? palette.empty
+              : color(id),
+      active = c !== palette.empty,
       size = w + (active ? 1.25 : 0);
-    return `<g data-v="${id}" fill="none" stroke-linecap="round" stroke-linejoin="round"><title>${tr(byId[id].name)}</title><path stroke="transparent" stroke-width="${Math.max(w, 10)}" d="${path}"/><path d="${path}" stroke="${c}" stroke-opacity=".14" stroke-width="${size + 2}" stroke-dasharray="${dash || 'none'}"/><path stroke="${c}" stroke-width="${size}" d="${path}" stroke-dasharray="${dash || 'none'}"/><path d="${path}" stroke="white" stroke-opacity=".24" stroke-width="${size * 0.26}" transform="translate(-.6)" stroke-dasharray="${dash || 'none'}"/></g>`;
+    return `<g data-v="${id}" fill="none" stroke-linecap="round" stroke-linejoin="round"><title>${tr(byId[id].name)} · ${details({ ...data[leg][id], note: '' })}</title><path stroke="transparent" stroke-width="${Math.max(w, 10)}" d="${path}"/><path d="${path}" stroke="${c}" stroke-opacity=".14" stroke-width="${size + 2}" stroke-dasharray="${dash || 'none'}"/><path stroke="${c}" stroke-width="${size}" d="${path}" stroke-dasharray="${dash || 'none'}"/><path d="${path}" stroke="white" stroke-opacity=".24" stroke-width="${size * 0.26}" transform="translate(-.6)" stroke-dasharray="${dash || 'none'}"/></g>`;
   }
   function view(back) {
     let x = back ? 392 : 198,
@@ -2260,15 +2316,10 @@ function drawing(leg, data, unions = false) {
       .map(([id, txt, px, y, ly]) => {
         let cx = x + m * px,
           el = x + dir * 71;
-        txt = tr(txt);
-        let lines =
-          txt.length > 15 && txt.includes(' ')
-            ? [txt.slice(0, txt.lastIndexOf(' ')), txt.slice(txt.lastIndexOf(' ') + 1)]
-            : [txt];
-        return `<g data-v="${id}"><path d="M${cx} ${y} L${el - dir * 12} ${ly} H${el}" stroke="#93a8c4" fill="none" stroke-width=".95"/><circle cx="${cx}" cy="${y}" r="4.3" stroke="white" stroke-width="1.8" fill="${color(id)}"/><text x="${el + dir * 6}" y="${ly + (lines.length === 1 ? 4 : -3)}" text-anchor="${back ? 'start' : 'end'}" fill="${state(data[leg][id]) === 'empty' ? '#415471' : color(id)}" font-size="${lines.some((s) => s.length > 16) ? 11 : 12.1}" font-weight="500">${lines.map((l, i) => `<tspan x="${el + dir * 6}" dy="${i ? 14 : 0}">${l}</tspan>`).join('')}</text></g>`;
+        return `<g data-v="${id}"><path d="M${cx} ${y} L${el - dir * 12} ${ly} H${el}" stroke="#98a5b4" fill="none" stroke-width=".95"/><circle cx="${cx}" cy="${y}" r="4.3" stroke="white" stroke-width="1.8" fill="${color(id)}"/>${label(id, tr(txt), el + dir * 6, ly, back ? 'start' : 'end')}</g>`;
       })
       .join('');
-    return `<text x="${x}" y="22" text-anchor="middle" fill="#62758e" font-size="12.8" font-weight="600">${tr(back ? 'Vista posterior' : 'Vista anterior')}</text><g transform="translate(${x}) scale(${m} 1)"><path d="${back ? backSkin : frontSkin}" fill="url(#skin${key})" stroke="#adbed2" stroke-width="1.2"/><path d="${muscle}" fill="#b4c7df" opacity=".27"/><path d="${contours}" fill="none" stroke-width="1.1" stroke="#b7c9dc" opacity=".82"/><path d="${back ? meshB : meshA}" fill="none" stroke-width="1.25" stroke="#87b1ed" opacity=".74"/>${(back ? backPaths : frontPaths).map(channel).join('')}<rect x="-67" y="38" width="134" height="22" fill="url(#fade${key})"/></g>${labels}`;
+    return `<text x="${x}" y="22" text-anchor="middle" fill="#62758e" font-size="12.8" font-weight="600">${tr(back ? 'Vista posterior' : 'Vista anterior')}</text><g transform="translate(${x}) scale(${m} 1)"><path d="${back ? backSkin : frontSkin}" fill="url(#skin${key})" stroke="#adbed2" stroke-width="1.2"/><path d="${muscle}" fill="#b4c7df" opacity=".27"/><path d="${contours}" fill="none" stroke-width="1.1" stroke="#b7c9dc" opacity=".82"/><path d="${back ? meshB : meshA}" fill="none" stroke-width="1.25" stroke="#bec4cc" opacity=".78"/>${(back ? backPaths : frontPaths).map(channel).join('')}<rect x="-67" y="38" width="134" height="22" fill="url(#fade${key})"/></g>${labels}`;
   }
   function junction(back) {
     const paths = back
@@ -2310,7 +2361,7 @@ function drawing(leg, data, unions = false) {
     return `<g transform="translate(250 ${back ? 287 : 15})"><text x="45" y="10" text-anchor="middle" fill="#2a4664" font-size="15" font-weight="600">${tr(back ? 'Hueco poplíteo · USP' : 'Ingle · USF')}</text><g transform="translate(${m === 1 ? 0 : 90}) scale(${m} 1)">${paths.map(channel).join('')}${valve(back ? 'ts' : 'tm', 29, 93, 90)}${valve(back ? 'ps' : 'pm', 91, 163, 180)}</g>${names
       .map(([id, n, x, y, xx, yy]) => {
         const nx = m === 1 ? xx : 90 - xx;
-        return `<g data-v="${id}"><path d="M${m === 1 ? x : 90 - x} ${y}L${nx} ${yy}" stroke="#91a5bc"/><text x="${nx + (nx < 0 ? -7 : 7)}" y="${yy + 4}" text-anchor="${nx < 0 ? 'end' : 'start'}" fill="#415471" font-size="13">${tr(n)}</text></g>`;
+        return `<g data-v="${id}"><path d="M${m === 1 ? x : 90 - x} ${y}L${nx} ${yy}" stroke="#91a5bc"/>${label(id, tr(n), nx + (nx < 0 ? -7 : 7), yy, nx < 0 ? 'end' : 'start', true)}</g>`;
       })
       .join('')}</g>`;
   }
@@ -2533,9 +2584,9 @@ async function createPDF(o, ls, unresolved, reviewed) {
         8.7,
         bold,
         k === tr('Incompetentes')
-          ? '#b82e40'
+          ? palette.bad
           : k === tr('Competentes')
-            ? '#00755e'
+            ? palette.good
             : k === tr('Trombosis')
               ? '#7031a5'
               : sub,
@@ -2657,9 +2708,9 @@ async function createPDF(o, ls, unresolved, reviewed) {
             i === 1 && d.val ? bold : reg,
             i === 1 && d.val
               ? d.val === 'Competente'
-                ? '#00755e'
+                ? palette.good
                 : d.val === 'Incompetente'
-                  ? '#bd3341'
+                  ? palette.bad
                   : ink
               : i === 1 || lines[0] === '—'
                 ? sub
@@ -3277,6 +3328,17 @@ function receive(raw) {
     render();
     return;
   }
+  if (
+    /^(?:(?:ver|mostrar|abrir|show|view|open) )?(?:(?:las|el|the) )?(?:uniones|valvulas|junctions|valves|mapa|map)$/.test(
+      plain,
+    )
+  ) {
+    report = false;
+    unions = !/(?:mapa|map)$/.test(plain);
+    zoom = 1;
+    render();
+    return;
+  }
   if (/^(?:confirmar revision|confirm review)$/.test(plain)) {
     if (report) {
       setApproved(true);
@@ -3377,8 +3439,15 @@ function receive(raw) {
     opens = [byId[id].r];
   }
   if (result.pending.length) pending.push({ raw });
-  render();
   const x = result.edits.at(-1);
+  if (x && !report && tool === 'select') {
+    const target = detailOnly.includes(x.id);
+    if (target !== unions && (target || !['po', 'sf', 'sp', 'ex', 'm', 's', 'fc'].includes(x.id))) {
+      unions = target;
+      zoom = 1;
+    }
+  }
+  render();
   if (x) {
     reveal(x.id);
     toast(
@@ -3945,8 +4014,8 @@ function guide() {
       ) +
       '</p><p>' +
       t(
-        'Indica muslo, rodilla o pierna para la safena magna. Los tiempos se registran sin deducir competencia. Tras revisar los datos, marca la casilla del informe o di «confirmar revisión» en esa vista para retirar la marca de borrador. Un punto azul indica que falta información. En pausa se mantiene el micrófono para reconocer «reanudar dictado». Al detenerlo se libera.',
-        'Specify thigh, knee or leg for the great saphenous vein. Times do not determine competence automatically. After checking the report, use its review checkbox or say “confirm review” on that screen to remove the draft label. Blue means unassessed. While paused, the microphone listens for “resume dictation”. Stop to release it.',
+        'Indica muslo, rodilla o pierna para la safena magna. Los tiempos se registran sin deducir competencia. Tras revisar los datos, marca la casilla del informe o di «confirmar revisión» en esa vista para retirar la marca de borrador. El segmento competente aparece en azul, el incompetente en rojo y el que está sin valorar en gris suave. El mapa muestra diámetro (Ø) y tiempo de reflujo. Di «ver uniones» o «ver mapa» para cambiar de vista. En pausa se mantiene el micrófono para reconocer «reanudar dictado». Al detenerlo se libera.',
+        'Specify thigh, knee or leg for the great saphenous vein. Times do not determine competence automatically. After checking the report, use its review checkbox or say “confirm review” on that screen to remove the draft label. Blue means competent, red means incompetent and light gray means unassessed. The map shows diameter (Ø) and reflux duration. Say “show junctions” or “show map” to change views. While paused, the microphone listens for “resume dictation”. Stop to release it.',
       ) +
       '</p>' +
       option('ref', t('Criterios y anatomía', 'Criteria and anatomy'), 'book-open'),

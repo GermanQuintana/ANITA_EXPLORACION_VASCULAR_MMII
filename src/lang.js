@@ -54,6 +54,8 @@ const words = {
   'Vista posterior': 'Posterior view',
   'Accesoria posterior': 'Posterior accessory',
   'Extensión craneal': 'Thigh extension',
+  'Magna · muslo': 'GSV · thigh',
+  'Magna · pierna': 'GSV · leg',
   'Magna · rodilla': 'GSV · knee',
   'Safena magna': 'Great saphenous',
   Peroneas: 'Peroneal',

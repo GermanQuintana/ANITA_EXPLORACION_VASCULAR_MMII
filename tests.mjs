@@ -179,3 +179,27 @@ assert.deepEqual(summary(fresh(), 'D'), {});
 console.log(
   'OK · ES + EN · ' + dict.length + ' vasos por lado, mapa, medidas, negaciones, lateralidad y cautelas',
 );
+const mapExample = fresh();
+const phrase =
+  'Safena magna derecha en muslo, incompetente, de seis milímetros, con reflujo de uno coma ocho segundos.';
+const edit = single(phrase);
+assert.equal(edit.id, 'm');
+mapExample.D.m = edit.patch;
+mapExample.D.l = { val: 'Competente', mm: '4.5', sec: '0' };
+mapExample.D.tm = { val: 'Incompetente', sec: '1.2' };
+const diagram = drawing('D', mapExample);
+function checkColor(svg, id, expected) {
+  const g = svg.match(new RegExp('<g data-v="' + id + '"[^>]*>.*?</g>'));
+  assert.ok(g && g[0].includes('stroke="' + expected + '"'), id + ' ' + expected);
+}
+checkColor(diagram, 'm', '#d52a3e');
+checkColor(diagram, 'l', '#155ee1');
+checkColor(diagram, 'k', '#b2b9c3');
+checkColor(drawing('I', mapExample), 'm', '#b2b9c3');
+assert(diagram.includes('Ø 6 mm · 1,8 s'));
+assert(diagram.includes('Ø 4,5 mm · 0 s'));
+assert(drawing('D', mapExample, true).includes('1,2 s'));
+for (const v of dict) mapExample.I[v.id] = { mm: '4.5', sec: '1.3' };
+const combined = drawing('I', mapExample) + drawing('I', mapExample, true);
+for (const v of dict) assert(combined.includes('data-measure="' + v.id + '"'), v.id);
+console.log('OK · colores y anotaciones de las 28 estructuras');

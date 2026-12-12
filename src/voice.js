@@ -59,6 +59,17 @@ function receive(raw) {
     render();
     return;
   }
+  if (
+    /^(?:(?:ver|mostrar|abrir|show|view|open) )?(?:(?:las|el|the) )?(?:uniones|valvulas|junctions|valves|mapa|map)$/.test(
+      plain,
+    )
+  ) {
+    report = false;
+    unions = !/(?:mapa|map)$/.test(plain);
+    zoom = 1;
+    render();
+    return;
+  }
   if (/^(?:confirmar revision|confirm review)$/.test(plain)) {
     if (report) {
       setApproved(true);
@@ -159,8 +170,15 @@ function receive(raw) {
     opens = [byId[id].r];
   }
   if (result.pending.length) pending.push({ raw });
-  render();
   const x = result.edits.at(-1);
+  if (x && !report && tool === 'select') {
+    const target = detailOnly.includes(x.id);
+    if (target !== unions && (target || !['po', 'sf', 'sp', 'ex', 'm', 's', 'fc'].includes(x.id))) {
+      unions = target;
+      zoom = 1;
+    }
+  }
+  render();
   if (x) {
     reveal(x.id);
     toast(

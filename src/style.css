@@ -1388,3 +1388,16 @@ label > textarea {
     display: none;
   }
 }
+
+.dark .anatomy text[data-status='good'] {
+  fill: #8bbaff;
+}
+.dark .anatomy text[data-status='bad'] {
+  fill: #ff909c;
+}
+.dark .anatomy text[data-status='clot'] {
+  fill: #d7adff;
+}
+.dark .anatomy text[data-status='other'] {
+  fill: #f4c679;
+}

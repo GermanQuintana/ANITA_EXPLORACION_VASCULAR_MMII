@@ -228,8 +228,8 @@ function guide() {
       ) +
       '</p><p>' +
       t(
-        'Indica muslo, rodilla o pierna para la safena magna. Los tiempos se registran sin deducir competencia. Tras revisar los datos, marca la casilla del informe o di «confirmar revisión» en esa vista para retirar la marca de borrador. Un punto azul indica que falta información. En pausa se mantiene el micrófono para reconocer «reanudar dictado». Al detenerlo se libera.',
-        'Specify thigh, knee or leg for the great saphenous vein. Times do not determine competence automatically. After checking the report, use its review checkbox or say “confirm review” on that screen to remove the draft label. Blue means unassessed. While paused, the microphone listens for “resume dictation”. Stop to release it.',
+        'Indica muslo, rodilla o pierna para la safena magna. Los tiempos se registran sin deducir competencia. Tras revisar los datos, marca la casilla del informe o di «confirmar revisión» en esa vista para retirar la marca de borrador. El segmento competente aparece en azul, el incompetente en rojo y el que está sin valorar en gris suave. El mapa muestra diámetro (Ø) y tiempo de reflujo. Di «ver uniones» o «ver mapa» para cambiar de vista. En pausa se mantiene el micrófono para reconocer «reanudar dictado». Al detenerlo se libera.',
+        'Specify thigh, knee or leg for the great saphenous vein. Times do not determine competence automatically. After checking the report, use its review checkbox or say “confirm review” on that screen to remove the draft label. Blue means competent, red means incompetent and light gray means unassessed. The map shows diameter (Ø) and reflux duration. Say “show junctions” or “show map” to change views. While paused, the microphone listens for “resume dictation”. Stop to release it.',
       ) +
       '</p>' +
       option('ref', t('Criterios y anatomía', 'Criteria and anatomy'), 'book-open'),

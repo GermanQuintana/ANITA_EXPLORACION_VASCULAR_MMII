@@ -26,7 +26,7 @@ const fresh = () => ({
   strokes: { D: [], I: [] },
   demo: false,
 });
-const palette = { empty: '#457ddd', good: '#07967a', bad: '#e04956', clot: '#874cc8', other: '#c07c18' };
+const palette = { empty: '#b2b9c3', good: '#155ee1', bad: '#d52a3e', clot: '#874cc8', other: '#c07c18' };
 const legend = {
   empty: 'Sin valorar',
   good: 'Competente',

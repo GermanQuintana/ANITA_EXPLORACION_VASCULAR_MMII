@@ -30,6 +30,12 @@ Abre **CartoVena.app** en el Mac donde se haya compilado. La alternativa portát
 
 También reconoce paciente, historia clínica, profesional, motivo, posición, observaciones y conclusión, seguidos de texto. En inglés usa patient, record, clinician, indication, position, notes e impression. El texto libre conserva el idioma original. **Nuevo texto** permite introducir hallazgos por teclado. La flecha o Intro los aplica a la ficha. Para eliminar un dato guardado, abre la estructura y edítala. Limpiar la transcripción conserva los hallazgos.
 
+## Anotaciones en el mapa
+
+Cada segmento se representa en azul si consta como competente, en rojo si consta como incompetente y en gris suave si falta la valoración. El diámetro (Ø, en mm) y el tiempo de reflujo (s) aparecen junto al nombre de la estructura. Los marcadores ámbar indican otros datos registrados y los morados identifican trombosis. Los dibujos manuales se mantienen independientes. En la tabla del PDF se conserva el texto completo.
+
+Al dictar una válvula o una tributaria del cayado se abre el detalle de las uniones. Di «ver mapa» o «ver uniones» para cambiar de vista. En inglés usa «show map» y «show junctions».
+
 ## Archivos y privacidad
 
 - El menú de tres puntos permite guardar y abrir **estudios editables** con extensión `.cartovena`. Incluyen datos del estudio, hallazgos, dibujos y fragmentos pendientes. Se cifran con AES-GCM de 256 bits y una clave derivada con PBKDF2-SHA256, 600 000 iteraciones y sal aleatoria. Conserva la contraseña de al menos 12 caracteres en un lugar seguro. No hay recuperación.
