@@ -94,6 +94,11 @@ for (const [i, v] of dict.entries()) {
   assert(map.includes('data-v="' + v.id + '"'), v.id);
 }
 assert.equal(single('Safena accesoria anterior permeable').id, 'a');
+assert.deepEqual(single('la vena safena menores incompetente'), {
+  id: 's',
+  l: 'D',
+  patch: { val: 'Incompetente' },
+});
 assert.equal(single('Trombosis en venas gemelares mediales no compresibles').patch.throm, 'Presente');
 assert.deepEqual(single('Femoral común permeable').patch, { flow: 'Permeable' });
 assert.deepEqual(single('poplítea no compresible').patch, { comp: 'No compresible' });
@@ -203,3 +208,89 @@ for (const v of dict) mapExample.I[v.id] = { mm: '4.5', sec: '1.3' };
 const combined = drawing('I', mapExample) + drawing('I', mapExample, true);
 for (const v of dict) assert(combined.includes('data-measure="' + v.id + '"'), v.id);
 console.log('OK · colores y anotaciones de las 28 estructuras');
+assert.deepEqual(
+  single('Se observa una vena femoral común derecha que se encuentra permeable y competente.').patch,
+  { val: 'Competente', flow: 'Permeable' },
+);
+assert.deepEqual(
+  single(
+    'La safena mayor en el muslo izquierdo es incompetente con un diámetro de seis milímetros y un reflujo de 1,8 segundos',
+  ),
+  {
+    id: 'm',
+    l: 'I',
+    patch: { val: 'Incompetente', mm: '6', sec: '1.8' },
+  },
+);
+for (const s of [
+  'En el miembro inferior derecho la vena femoral común es competente, la safena magna a nivel del muslo es incompetente, y se observa trombosis en la vena poplítea',
+  eng(
+    'The right common femoral vein is competent, great saphenous in the thigh is incompetent and there is thrombosis of the popliteal vein',
+  ),
+]) {
+  const x = parse(s, 'I');
+  assert.deepEqual(x.pending, []);
+  assert.deepEqual(x.edits, [
+    { id: 'fc', l: 'D', patch: { val: 'Competente' } },
+    { id: 'm', l: 'D', patch: { val: 'Incompetente' } },
+    { id: 'po', l: 'D', patch: { throm: 'Presente' } },
+  ]);
+}
+assert.deepEqual(
+  parse(
+    'Safena magna en muslo incompetente y en la rodilla competente y en la pierna incompetente',
+    'I',
+  ).edits.map((e) => e.id),
+  ['m', 'k', 'l'],
+);
+assert.deepEqual(single('En la rodilla competente', 'm'), { id: 'k', l: 'D', patch: { val: 'Competente' } });
+assert.deepEqual(
+  parse('Derecha femoral común competente e izquierda femoral común incompetente', 'D').edits.map((e) => e.l),
+  ['D', 'I'],
+);
+assert.equal(parse('Safena magna derecha de seis milímetros', 'I').needsSegment, true);
+assert.equal(parse('En la pierna derecha safena magna incompetente', 'I').needsSegment, true);
+for (const s of ['sin', 'sin signos de', 'no hay', 'no se observa', 'no tiene', 'no presenta']) {
+  assert.deepEqual(single('poplítea ' + s + ' trombosis').patch, { throm: 'Ausente' });
+}
+for (const s of ['no se observa', 'sin signos de', 'sospecha de']) {
+  assert.deepEqual(
+    parse('Derecha femoral común competente y ' + s + ' trombosis en la vena poplítea', 'I').edits,
+    [
+      { id: 'fc', l: 'D', patch: { val: 'Competente' } },
+      { id: 'po', l: 'D', patch: { throm: s === 'sospecha de' ? 'Sospecha' : 'Ausente' } },
+    ],
+  );
+}
+for (const s of [
+  'Se observa posible trombosis en poplítea',
+  'No se puede descartar trombosis en la vena poplítea',
+  'Safena magna en muslo y pierna incompetente',
+  'Poplítea sin trombosis y con trombosis',
+  'Poplítea, ¿competente?',
+  eng('popliteal -2 mm'),
+]) {
+  assert.equal(parse(s, 'D').edits.length, 0, s);
+}
+for (const v of dict) {
+  for (const [d, c] of [
+    [{}, '#b2b9c3'],
+    [{ mm: '4.5' }, '#b2b9c3'],
+    [{ throm: 'Ausente' }, '#b2b9c3'],
+    [{ throm: 'Sospecha' }, '#b2b9c3'],
+    [{ val: 'Competente' }, '#155ee1'],
+    [{ val: 'Incompetente' }, '#d52a3e'],
+    [{ val: 'Competente', throm: 'Presente' }, '#874cc8'],
+    [{ val: 'Incompetente', throm: 'Presente' }, '#874cc8'],
+  ]) {
+    const o = fresh();
+    o.I[v.id] = d;
+    const svg = drawing('I', o) + drawing('I', o, true);
+    checkColor(svg, v.id, c);
+    for (const g of svg.matchAll(new RegExp('<g data-v="' + v.id + '"[^>]*>.*?</g>', 'g'))) {
+      if (g[0].includes('stroke="transparent"')) assert(g[0].includes('stroke="' + c + '"'), v.id);
+      if (g[0].includes('r="4.3"')) assert(g[0].includes('fill="' + c + '"'), v.id);
+    }
+  }
+}
+console.log('OK · conversación, negación, tramos y prioridad de los cuatro colores en las dos vistas');

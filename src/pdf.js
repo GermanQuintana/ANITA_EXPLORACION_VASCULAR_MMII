@@ -193,7 +193,7 @@ async function createPDF(o, ls, unresolved, reviewed) {
           : k === tr('Competentes')
             ? palette.good
             : k === tr('Trombosis')
-              ? '#7031a5'
+              ? palette.clot
               : sub,
       );
       rows(lines, M + 121, y, 8.9);
@@ -204,10 +204,13 @@ async function createPDF(o, ls, unresolved, reviewed) {
   paragraph(t('Observaciones', 'Notes'), o.notes);
   for (let l of ls)
     for (let v of dict) if (o[l][v.id]?.note) paragraph(localLeg(l) + ' · ' + tr(v.name), o[l][v.id].note);
-  const images = [];
-  for (let l of ls) {
-    images.push([l, false]);
-    if (o.strokes[l].some((a) => a.u) || ls.length === 1) images.push([l, true]);
+  // Keep the two legs side by side. Include valve details even in bilateral exams.
+  const images = ls.map((l) => [l, false]);
+  if (
+    ls.length === 1 ||
+    ls.some((l) => o.strokes[l].some((a) => a.u) || detailOnly.some((id) => state(o[l][id]) !== 'empty'))
+  ) {
+    images.push(...ls.map((l) => [l, true]));
   }
   function pdfLegend() {
     let x = M + 5;
@@ -222,7 +225,12 @@ async function createPDF(o, ls, unresolved, reviewed) {
     let pair = images.slice(i, i + 2),
       w = pair.length > 1 ? (U - 8) / 2 : 345,
       h = (w * 540) / 590;
-    if (y + h + 65 > B) start(t('Cartografía venosa', 'Venous mapping'));
+    if (y + h + 65 > B)
+      start(
+        pair[0][1]
+          ? t('Uniones y válvulas', 'Junctions and valves')
+          : t('Cartografía venosa', 'Venous mapping'),
+      );
     for (let j = 0; j < pair.length; j++) {
       const [l, u] = pair[j],
         canvas = await picture(l, o, u);

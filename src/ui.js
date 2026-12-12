@@ -85,6 +85,7 @@ function dirty() {
   return !!(
     stack.length ||
     manual ||
+    partial ||
     pending.length ||
     obj.demo ||
     obj.notes ||
@@ -115,10 +116,10 @@ function wave() {
 }
 const cases = () => [
   t('Femoral común competente', 'Common femoral competent'),
-  t('Safena menor de 3,5 milímetros', 'Small saphenous 3.5 millimeters'),
+  t('Safena menor incompetente, 3,5 mm', 'Small saphenous incompetent, 3.5 mm'),
   t('Poplítea sin reflujo', 'Popliteal without reflux'),
 ];
-function render() {
+function render(keepEditor = false) {
   if (reviewSnapshot && !approved()) reviewSnapshot = '';
   let dark = document.documentElement.classList.contains('dark');
   document.documentElement.lang = t('es', 'en');
@@ -143,8 +144,9 @@ function render() {
   $('#map').hidden = $('#protocol').hidden = report;
   $('#report').hidden = !report;
   $('#bottom').innerHTML =
-    `<div class="row"><span>${icon('shield-check')} &nbsp;${obj.demo ? t('Caso ficticio', 'Fictional example') : t('Sesión local', 'Local session')}</span>${btn('demo', t('Cargar ejemplo', 'Load example'), '', 'link')}${btn('guide', t('Guía de voz', 'Voice guide'), '', 'link')}</div><div class="row">${['legal', 'privacy', 'cookies'].map((a, i) => btn(a, [t('Aviso legal', 'Legal notice'), t('Privacidad', 'Privacy'), 'Cookies'][i], '', '')).join('')}</div>`;
-  renderVoice();
+    `<div class="row"><span>${icon('shield-check')} &nbsp;${obj.demo ? t('Caso ficticio', 'Fictional example') : t('Sesión local', 'Local session')} · v1.2</span>${btn('demo', t('Cargar ejemplo', 'Load example'), '', 'link')}${btn('guide', t('Guía de voz', 'Voice guide'), '', 'link')}</div><div class="row">${['legal', 'privacy', 'cookies'].map((a, i) => btn(a, [t('Aviso legal', 'Legal notice'), t('Privacidad', 'Privacy'), 'Cookies'][i], '', '')).join('')}</div>`;
+  if (keepEditor) renderFeedback();
+  else renderVoice();
   if (report) renderReport();
   else {
     renderMap();
@@ -168,19 +170,72 @@ function renderVoice() {
  <div class="wave ${running && !paused ? 'live' : ''}">${wave()}${btn('mic', '', running ? 'square' : 'mic', 'mic', mic)}</div>
  <button id="listen" data-a="mic" class="btn primary">${icon(running ? 'square' : 'play')}${mic}<span class="rightkey">${t('Espacio', 'Space')}</span></button>
  <div class="trans"><div class="spread"><h3>${t('Transcripción', 'Transcript')}</h3><div class="row">${ib('undo', 'undo-2', t('Deshacer', 'Undo'))}${ib('redo', 'redo-2', t('Rehacer', 'Redo'))}${ib('clear', 'trash-2', t('Limpiar transcripción', 'Clear transcript'))}</div></div>
- <div class="transbox"><textarea id="typed" aria-label="${t('Transcripción o dictado escrito', 'Transcript or typed dictation')}" placeholder="${t('Empieza a dictar o escribe aquí los hallazgos de la exploración…', 'Start dictating or type your examination findings here…')}">${esc(manual || log.map((x) => x.text).join('\n'))}</textarea><div id="partial" aria-live="polite">${esc(partial)}</div>
- <div class="spread">${btn('freshText', t('Nuevo texto', 'New text'), 'pencil-line', 'muted')}${ib('apply', 'arrow-up', t('Aplicar texto', 'Apply text')).replace('<button', '<button id="send"')}</div></div></div>
- ${pending.length ? btn('pending', pending.length + ' ' + t('por revisar', 'to review'), 'circle-alert', 'warn') : ''}
+ <div class="transbox"><textarea id="typed" aria-label="${t('Transcripción o dictado escrito', 'Transcript or typed dictation')}" placeholder="${t('Dicta, escribe o pega los hallazgos. El mapa y el informe se actualizan al hacer una pausa.', 'Dictate, type or paste findings. The map and report update when you pause.')}">${esc(manual || historyText())}</textarea><div id="partial" aria-live="polite">${esc(partial)}</div>
+ <div class="spread">${btn('freshText', t('Nuevo texto', 'New text'), 'pencil-line', 'muted')}${btn('apply', t('Aplicar', 'Apply'), 'arrow-up', 'btn', t('Aplicar ahora', 'Apply now')).replace('<button', '<button id="send"')}</div></div></div>
+ <div id="feedback" aria-live="polite"></div>
  <div class="examples"><div class="spread"><h3>${t('Ejemplos de voz', 'Voice examples')}</h3>${btn('guide', t('Ver guía', 'View guide'), '', 'link')}</div>${cases()
    .map((c, i) => btn('example:' + i, '“' + c + '”', 'audio-lines', ''))
    .join('')}</div>`;
-  $('#voice [data-a="undo"]').disabled = !stack.length;
-  $('#voice [data-a="redo"]').disabled = !redo.length;
+  renderFeedback();
   const next = $('#typed');
   if (was) {
     next.focus();
     next.setSelectionRange(pos, pos);
   } else next.scrollTop = next.scrollHeight;
+}
+function renderFeedback() {
+  $('#voice [data-a="undo"]').disabled = !stack.length;
+  $('#voice [data-a="redo"]').disabled = !redo.length;
+  const last = log.at(-1);
+  const count = last?.affected.length || 0;
+  let caption = '';
+  if (manual.trim()) caption = t('Texto en edición…', 'Editing text…');
+  else if (count)
+    caption =
+      t('Mapa e informe actualizados', 'Map and report updated') +
+      ' · ' +
+      count +
+      (count === 1 ? t(' vaso', ' vessel') : t(' vasos', ' vessels'));
+  else if (last?.fieldsChanged) caption = t('Informe actualizado', 'Report updated');
+  else if (last && focus && !pending.length)
+    caption = tr(byId[focus].name) + ' · ' + t('Indica el hallazgo', 'State the finding');
+  const latest =
+    count && !manual.trim()
+      ? last.affected
+          .slice()
+          .reverse()
+          .map(({ l, id }) => {
+            const d = obj[l][id];
+            return btn(
+              'edit:' + l + ':' + id,
+              dot(palette[state(d)]) +
+                '<span>' +
+                localLeg(l) +
+                ' · ' +
+                tr(byId[id].name) +
+                '<small>' +
+                esc(details(d)) +
+                '</small></span>' +
+                icon('pencil'),
+              '',
+              'latest',
+            );
+          })
+          .join('')
+      : '';
+  $('#feedback').innerHTML =
+    (caption
+      ? '<div class="applied">' + icon(manual.trim() ? 'pencil' : 'check-check') + esc(caption) + '</div>'
+      : '') +
+    (pending.length
+      ? btn(
+          'pending',
+          segmentQuestion() || pending.length + ' ' + t('por revisar', 'to review'),
+          'circle-alert',
+          'warn',
+        )
+      : '') +
+    (latest ? '<div class="latestList">' + latest + '</div>' : '');
 }
 function renderMap() {
   let l = active === 'B' ? mapLeg : active;
@@ -235,7 +290,8 @@ function vessel(v, l, verbose = false) {
     ? verbose
       ? details(d)
       : [
-          d.val ||
+          (s === 'clot' && tr('Trombosis')) ||
+            d.val ||
             (d.throm && tr('Trombosis') + ' · ' + tr(d.throm)) ||
             d.flow ||
             d.comp ||
@@ -253,7 +309,7 @@ function vessel(v, l, verbose = false) {
       : '';
   return btn(
     'edit:' + l + ':' + v.id,
-    `<span class="ring" style="${marked ? 'background:' + color + ';border-color:' + color : ''}"></span><span>${esc(tr(v.name))}${!verbose && active === 'B' ? ' · ' + localLeg(l) : ''}${desc ? '<span class="descr" style="color:' + (marked ? color : 'var(--sub)') + '">' + esc(desc) + '</span>' : ''}</span>${icon('chevron-right')}`,
+    `<span class="ring" style="${marked ? 'background:' + color + ';border-color:' + color : ''}"></span><span>${esc(tr(v.name))}${!verbose && active === 'B' ? ' · ' + localLeg(l) : ''}${desc ? '<span class="descr" style="color:' + (color === pendingColor ? 'var(--sub)' : color) + '">' + esc(desc) + '</span>' : ''}</span>${icon('chevron-right')}`,
     '',
     'vessel',
   );
@@ -288,7 +344,7 @@ function renderReport() {
   const old = $('#report .scroll')?.scrollTop || 0;
   $('#report').innerHTML =
     `<div class="head"><h2>${icon('file-text')}${t('Informe de exploración', 'Exam report')}</h2><div class="row">${btn('copy', t('Copiar', 'Copy'), 'copy', 'btn')}${btn('share', t('Compartir PDF', 'Share PDF'), 'share-2', 'btn soft')}</div></div><div class="scroll"><div class="spread"><span class="muted">${esc(tr(obj.info.unit))} · ${esc(obj.info.doctor || t('Profesional sin indicar', 'Clinician not specified'))}</span>${btn('patient', t('Editar datos', 'Edit details'), 'pencil', 'link')}</div>
- ${pending.length ? btn('pending', pending.length + ' ' + t('fragmentos por revisar', 'phrases to review'), 'circle-alert', 'warn') : ''}
+ ${pending.length ? '<div class="unresolved">' + btn('pending', pending.length + ' ' + t('fragmentos por revisar', 'phrases to review'), 'circle-alert', 'warn') + '<div>' + t('Sin incorporar al PDF', 'Excluded from the PDF') + '</div>' + pending.map((x) => '<p>“' + esc(x.raw) + '”</p>').join('') + '</div>' : ''}
  ${reviewToggle()}<div class="reportList">${usedLegs()
    .map((l) => {
      const a = summary(obj, l),

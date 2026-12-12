@@ -2,28 +2,32 @@ let running = false,
   paused = false,
   partial = '',
   rec = null,
+  microphone = null,
   restarts = 0,
   session = 0;
-function receive(raw) {
-  raw = raw.trim();
-  if (!raw) return;
+let typedTimer,
+  editBatch,
+  composing = false;
+const historyText = () => log.map((x) => x.text).join('\n');
+
+function voiceCommand(raw) {
   let plain = normalize(raw)
     .replace(/[,!.?;:]+$/, '')
     .replace(/\bp d f\b/g, 'pdf');
   if (/^(?:reanudar(?: dictado)?|continuar(?: dictado)?|resume(?: dictation)?)$/.test(plain)) {
     paused = false;
     renderVoice();
-    return;
+    return true;
   }
   if (/^(?:detener|parar|terminar|finalizar|stop|end)(?: el)? (?:dictado|dictation)$/.test(plain)) {
     stopMic();
-    return;
+    return true;
   }
-  if (paused) return;
+  if (paused) return true;
   if (/^(?:pausa|pausar|pause)(?: el)?(?: dictado| dictation)?$/.test(plain)) {
     paused = true;
     renderVoice();
-    return;
+    return true;
   }
   if (/^(?:descartar (?:ultima frase|pendiente)|dismiss last phrase)$/.test(plain)) {
     if (pending.length) {
@@ -31,7 +35,7 @@ function receive(raw) {
       pending.pop();
       render();
     }
-    return;
+    return true;
   }
   if (/^(?:ultima frase a notas|move last phrase to notes)$/.test(plain)) {
     if (pending.length) {
@@ -39,25 +43,25 @@ function receive(raw) {
       obj.notes = [obj.notes, pending.pop().raw].filter(Boolean).join('\n');
       render();
     }
-    return;
+    return true;
   }
   if (/^(?:deshacer(?: ultimo| lo ultimo| ultimo hallazgo)?|undo(?: last)?)$/.test(plain)) {
     restore(stack, redo);
-    return;
+    return true;
   }
   if (/^(?:rehacer|redo)$/.test(plain)) {
     restore(redo, stack);
-    return;
+    return true;
   }
   if (/^(?:cambiar(?: de)? lado|switch sides?)$/.test(plain)) {
     setSide(active === 'D' ? 'I' : 'D');
-    return;
+    return true;
   }
   if (/^(?:ver|mostrar|abrir|show|view|open)(?: el| the)? (?:informe|report)$/.test(plain)) {
     report = true;
     expanded = false;
     render();
-    return;
+    return true;
   }
   if (
     /^(?:(?:ver|mostrar|abrir|show|view|open) )?(?:(?:las|el|the) )?(?:uniones|valvulas|junctions|valves|mapa|map)$/.test(
@@ -68,7 +72,7 @@ function receive(raw) {
     unions = !/(?:mapa|map)$/.test(plain);
     zoom = 1;
     render();
-    return;
+    return true;
   }
   if (/^(?:confirmar revision|confirm review)$/.test(plain)) {
     if (report) {
@@ -76,12 +80,12 @@ function receive(raw) {
       renderReport();
       if (approved()) toast(t('Revisión confirmada', 'Review confirmed'));
     } else toast(t('Abre el informe para revisarlo.', 'Open the report to review it.'));
-    return;
+    return true;
   }
   if (/^(?:volver(?: a la exploracion)?|exploracion|back|exam)$/.test(plain)) {
     report = false;
     render();
-    return;
+    return true;
   }
   if (
     /^(?:generar?|exportar?|descargar?|crear?|generate|export|download|create|save)(?: el| un| the| a)?(?: informe| report)? (?:pdf|pe de efe)$/.test(
@@ -89,7 +93,7 @@ function receive(raw) {
     )
   ) {
     exportPDF(false, true);
-    return;
+    return true;
   }
   if (/^(?:siguiente(?: vaso| estructura)?|next(?: vessel)?)$/.test(plain)) {
     let next = dict.find((v) => legs(active).some((l) => state(obj[l][v.id]) === 'empty'));
@@ -100,21 +104,78 @@ function receive(raw) {
       toast(tr(next.name));
       reveal(next.id);
     }
-    return;
+    return true;
   }
+  return false;
+}
+
+// One delivery is one undo step. Keep the original text, including punctuation,
+// so the OS dictation field can continue editing without replaying old findings.
+function receive(raw, commands = true, keepEditor = false) {
+  raw = raw.trim();
+  if (!raw || (commands && voiceCommand(raw))) return;
+  const before = snapshot();
+  const sentences = raw
+    .replace(
+      /^(paciente|patient|conclusi[oó]n|impression|observaciones|notas|notes|motivo|indication)\.\s+/gim,
+      '$1 ',
+    )
+    .split(/\n+|[;!]\s*|\.(?!\d)\s+(?!\d)/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (!sentences.length) return;
+  remember();
+  const changes = [];
+  let fieldsChanged = false;
+  for (const [index, sentence] of sentences.entries()) {
+    const turn = keepEditor ? 1 : log.length + 1;
+    if (record(sentence, changes, index ? turn : log.length, turn) === 'field') fieldsChanged = true;
+  }
+  const x = changes.at(-1);
+  if (keepEditor) log = [];
+  const affected = [...new Map(changes.map(({ id, l }) => [id + l, { id, l }])).values()];
+  log.push({ text: keepEditor ? $('#typed').value.trim() : raw, affected, fieldsChanged });
+  if (x && !report && tool === 'select') {
+    const target = detailOnly.includes(x.id);
+    if (target !== unions && (target || !['po', 'sf', 'sp', 'ex', 'm', 's', 'fc'].includes(x.id))) {
+      unions = target;
+      zoom = 1;
+    }
+  }
+  if (focus) opens = [byId[focus].r];
+  render(keepEditor);
+  if (focus) reveal(focus);
+  if (!x && !fieldsChanged && !pending.length) {
+    toast(tr(sides[active]) + (focus ? ' · ' + tr(byId[focus].name) : ''));
+  } else $('#toast').classList.remove('show');
+  return before;
+}
+
+function speechText(value) {
+  return en ? translateSpeech(value) : value;
+}
+
+function segmentQuestion(turn = log.length) {
+  const x = pending.at(-1);
+  if (!x?.segment || x.side !== active || x.en !== en || x.turn !== turn) return '';
+  return t(
+    'Safena magna · Di «muslo», «rodilla» o «pierna»',
+    'Great saphenous · Say “thigh”, “knee” or “calf”',
+  );
+}
+
+function record(raw, changes, previousTurn, turn) {
   let free = raw.match(
     /^(?:añadir |add )?(conclusi[oó]n(?: cl[ií]nica)?|conclusion|impression|observaci[oó]n(?:es)?|observaciones|notas?|notes?|paciente|patient|historia(?: cl[ií]nica)?|record|motivo|indication|profesional|clinician|posici[oó]n|position)\s*[:.,-]?\s+(.+)/i,
   );
   if (free) {
     const k = normalize(free[1]).split(' ')[0],
       v = free[2].trim().replace(/\.$/, '');
-    remember();
     if (
       !/^(?:nota|note|observ|conclusion|impression)/.test(k) &&
       v.length > (['motivo', 'indication'].includes(k) ? 500 : 160)
     ) {
       pending.push({ raw });
-      render();
       return;
     }
     if (['conclusion', 'impression'].includes(k))
@@ -136,18 +197,26 @@ function receive(raw) {
         }[k]
       ] = v;
     focus = null;
-    log.push({ text: raw });
-    render();
-    return;
+    return 'field';
   }
-  const sequence = raw.split(/[.;!?]\s+(?!\d)/).filter(Boolean);
-  if (sequence.length > 1) {
-    sequence.forEach(receive);
-    return;
+  let text = speechText(raw);
+  let result;
+  // A later answer only resolves the immediately preceding question on this side.
+  if (
+    segmentQuestion(previousTurn) &&
+    /^(?:en (?:el |la )?|a nivel de la |a nivel del )?(?:muslo|rodilla|pierna|pantorrilla)\b/.test(
+      normalize(text),
+    )
+  ) {
+    const prev = pending.at(-1);
+    const joined = speechText(prev.raw).replace(/[.,;!\s]+$/, '') + ' ' + text;
+    const candidate = parse(joined, active, null);
+    if (!candidate.pending.length && candidate.edits.every((e) => ['m', 'l', 'k'].includes(e.id))) {
+      result = candidate;
+      pending.pop();
+    }
   }
-  const result = parse(en ? translateSpeech(raw) : raw, active, focus);
-  remember();
-  log.push({ text: raw });
+  result ||= parse(text, active, focus);
   active = result.active;
   focus = result.focus;
   for (const { id, l, patch } of result.edits) {
@@ -169,34 +238,10 @@ function receive(raw) {
     obj[l][id] = { ...old, ...patch };
     opens = [byId[id].r];
   }
-  if (result.pending.length) pending.push({ raw });
-  const x = result.edits.at(-1);
-  if (x && !report && tool === 'select') {
-    const target = detailOnly.includes(x.id);
-    if (target !== unions && (target || !['po', 'sf', 'sp', 'ex', 'm', 's', 'fc'].includes(x.id))) {
-      unions = target;
-      zoom = 1;
-    }
+  if (result.pending.length) {
+    pending.push(result.needsSegment ? { raw, segment: true, side: active, en, turn } : { raw });
   }
-  render();
-  if (x) {
-    reveal(x.id);
-    toast(
-      (active === 'B' ? tr(sides.B) : localLeg(x.l)) + ' · ' + tr(byId[x.id].name) + ' · ' + details(x.patch),
-    );
-  } else if (result.pending.length)
-    toast(
-      t(
-        'Revisa la frase antes de incluirla en el informe.',
-        'Review the phrase before including it in the report.',
-      ),
-    );
-  else if (focus) {
-    opens = [byId[focus].r];
-    render();
-    reveal(focus);
-    toast(tr(sides[active]) + ' · ' + tr(byId[focus].name));
-  } else toast(tr(sides[active]));
+  changes.push(...result.edits);
 }
 function reveal(id) {
   if (report) return;
@@ -204,19 +249,48 @@ function reveal(id) {
     area = $('.groups');
   if (row && area) area.scrollTop += row.getBoundingClientRect().top - area.getBoundingClientRect().top - 54;
 }
-function apply() {
-  const value = $('#typed').value.trim();
-  if (!value) return;
-  const existing = log.map((x) => x.text).join('\n');
-  if (value === existing) {
-    toast(t('El texto ya está registrado.', 'Text already recorded.'));
+function cancelTyping() {
+  clearTimeout(typedTimer);
+  typedTimer = editBatch = null;
+  composing = false;
+}
+function queueTyping(el) {
+  clearTimeout(typedTimer);
+  manual = el.value;
+  if (!manual.trim()) {
+    log = [];
+    cancelTyping();
+    renderFeedback();
     return;
   }
-  let text = existing && value.startsWith(existing) ? value.slice(existing.length).trim() : value;
+  if (!composing) typedTimer = setTimeout(() => apply(true), 850);
+  renderFeedback();
+}
+function flushTyping() {
+  if (typedTimer && !composing) apply(true);
+}
+function apply(automatic = false) {
+  const value = $('#typed').value.trim();
+  clearTimeout(typedTimer);
+  typedTimer = null;
+  if (!value || composing) return;
   manual = '';
-  if (existing && text === value) log = [];
-  for (let s of text.split(/\n+/)) receive(s);
-  renderVoice();
+  if (value === historyText()) {
+    renderFeedback();
+    return;
+  }
+  // An edit to the current input replaces that batch only. Never undo intervening
+  // manual edits, speech results or a switch to another leg.
+  if (editBatch && snapshot() === editBatch.after && stack.at(-1) === editBatch.before) {
+    ({ obj, active, focus, pending, log } = JSON.parse(stack.pop()));
+  }
+  const existing = historyText();
+  const appended = existing && value.startsWith(existing);
+  const text = appended ? value.slice(existing.length).trim() : value;
+  const before = receive(text, false, true);
+  if (before) {
+    editBatch = automatic ? { before, after: snapshot() } : null;
+  }
 }
 function incoming(type, text, id) {
   if (id !== session || !running) return;
@@ -234,12 +308,15 @@ function incoming(type, text, id) {
   partial = '';
   if ($('#partial')) $('#partial').textContent = '';
   if (type === 'final' && text) {
+    flushTyping();
+    editBatch = null;
     restarts = 0;
     receive(text);
   }
 }
 window.cartoSpeech = incoming;
-function stopMic() {
+function stopMic(keepLast = true) {
+  const last = keepLast && running && !paused ? partial.trim() : '';
   session++;
   running = false;
   paused = false;
@@ -250,7 +327,12 @@ function stopMic() {
     rec.abort();
     rec = null;
   }
-  renderVoice();
+  microphone?.stop();
+  microphone = null;
+  if (last) {
+    flushTyping();
+    receive(last, false);
+  } else renderVoice();
 }
 function voiceProblem(msg) {
   popup(
@@ -259,13 +341,15 @@ function voiceProblem(msg) {
       esc(msg) +
       '</p><p>' +
       t(
-        'Comprueba los permisos del micrófono y el paquete de voz del idioma elegido. También puedes escribir o pegar frases y pulsar la flecha.',
-        'Check microphone permissions and the speech pack for the selected language. You can also type or paste findings and press the arrow.',
+        'Comprueba los permisos y el paquete de voz del idioma elegido. También puedes usar el dictado del teclado en «Transcripción» o pegar frases. Se aplican automáticamente al mapa y al informe.',
+        'Check permissions and the installed speech language. You can also use keyboard dictation in Transcript or paste findings. They are applied to the map and report automatically.',
       ) +
       '</p>',
+    btn('keyboard', t('Ir a Transcripción', 'Go to transcript'), 'keyboard', 'btn primary'),
   );
 }
 async function toggleMic() {
+  flushTyping();
   if (running) {
     stopMic();
     return;
@@ -291,6 +375,7 @@ async function toggleMic() {
     }
     const options = { langs: [lang], processLocally: true };
     const availability = Recognizer.available ? await Recognizer.available(options) : 'available';
+    if (id !== session) return;
     if (availability !== 'available') {
       if (availability === 'downloadable' || availability === 'downloading') {
         popup(
@@ -306,9 +391,24 @@ async function toggleMic() {
       } else voiceProblem(fail);
       return;
     }
-    if (id !== session) return;
     running = true;
     renderVoice();
+    // Keep a single local audio track across restarts. Stop even if a permission
+    // dialog completed after the user had already stopped or changed languages.
+    if (navigator.mediaDevices?.getUserMedia) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const track = stream.getAudioTracks()[0];
+      if (id !== session || !running) {
+        track?.stop();
+        return;
+      }
+      microphone = track;
+      if (track)
+        track.onended = () => {
+          if (microphone === track)
+            incoming('error', t('Se ha desconectado el micrófono.', 'Microphone disconnected.'), id);
+        };
+    }
     function begin() {
       if (id !== session || !running) return;
       const r = new Recognizer();
@@ -317,16 +417,40 @@ async function toggleMic() {
       r.processLocally = true;
       r.continuous = true;
       r.interimResults = true;
+      let silence, noText;
+      r.onspeechstart = () => {
+        clearTimeout(noText);
+        noText = setTimeout(() => {
+          if (rec !== r || !running || id !== session || paused || partial) return;
+          const el = $('#partial');
+          if (el)
+            el.innerHTML =
+              t(
+                'El navegador detecta voz, pero aún no devuelve texto. ',
+                'Speech detected, but the browser has returned no text yet. ',
+              ) + btn('keyboard', t('Usar dictado del teclado', 'Use keyboard dictation'), '', 'link');
+        }, 9500);
+      };
       r.onresult = (e) => {
-        let interim = '';
-        for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (rec !== r || !running || id !== session) return;
+        clearTimeout(noText);
+        clearTimeout(silence);
+        const parts = [];
+        for (let i = 0; i < e.results.length; i++) {
           const res = e.results[i];
-          if (res.isFinal) incoming('final', res[0].transcript, id);
-          else interim += res[0].transcript;
+          if (!res.isFinal) parts.push(res[0].transcript);
+          else if (i >= e.resultIndex) incoming('final', res[0].transcript, id);
         }
+        const interim = parts.join(' ').trim();
         incoming('partial', interim, id);
+        // Some on-device recognizers only finalize when asked to stop.
+        if (interim)
+          silence = setTimeout(() => {
+            if (rec === r && running && id === session) r.stop();
+          }, 1550);
       };
       r.onerror = (e) => {
+        if (rec !== r) return;
         if (!['aborted', 'no-speech'].includes(e.error))
           incoming(
             'error',
@@ -337,19 +461,38 @@ async function toggleMic() {
       };
       const start = Date.now();
       r.onend = () => {
-        if (id !== session || !running) return;
+        clearTimeout(noText);
+        clearTimeout(silence);
+        if (rec !== r || id !== session || !running) return;
+        rec = null;
+        if (partial && !paused) {
+          const last = partial;
+          partial = '';
+          flushTyping();
+          receive(last, false);
+        }
         if (Date.now() - start > 3000) restarts = 0;
         if (++restarts > 4) incoming('error', fail, id);
         else setTimeout(begin, 350);
       };
       try {
-        r.start();
+        if (microphone) r.start(microphone);
+        else r.start();
       } catch {
         incoming('error', fail, id);
       }
     }
     begin();
-  } catch {
-    voiceProblem(fail);
+  } catch (error) {
+    if (id !== session) return;
+    if (running) stopMic();
+    voiceProblem(
+      error.name === 'NotAllowedError'
+        ? t('Falta permiso para usar el micrófono.', 'Microphone permission required.')
+        : fail,
+    );
   }
 }
+window.addEventListener('pagehide', () => {
+  if (running) stopMic();
+});

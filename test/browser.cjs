@@ -43,6 +43,79 @@ const { chromium } = require('playwright-core'),
     }
     await start();
     await shot('inicio');
+    const expectColor = async (id, color) => {
+      const paths = page.locator('#map [data-v="' + id + '"][stroke-linejoin] path:nth-of-type(3)');
+      const strokes = await paths.evaluateAll((els) => els.map((el) => el.getAttribute('stroke')));
+      assert(strokes.length > 0 && strokes.every((x) => x === color), id + ' ' + JSON.stringify(strokes));
+    };
+    const resetCase = async () => {
+      await click('new');
+      if (await page.locator('dialog[open]').isVisible()) await click('replace:new');
+    };
+    const waitApplied = async () => {
+      await page.waitForFunction(
+        () => document.querySelector('#feedback .applied')?.innerText.includes('Mapa e informe'),
+        null,
+        { timeout: 3500 },
+      );
+    };
+    assert.deepEqual(await page.locator('.legend span').allTextContents(), [
+      'Pendiente de valoración',
+      'Competente',
+      'Incompetente',
+      'Trombosis',
+    ]);
+    await expectColor('m', '#b2b9c3');
+    const findings =
+      'Femoral común derecha competente. Safena magna en el muslo incompetente, de seis milímetros. Poplítea con trombosis. Safena menor de 3,5 mm.';
+    await page.fill('#typed', findings);
+    await waitApplied();
+    assert(await page.locator('#typed').evaluate((el) => document.activeElement === el));
+    await expectColor('fc', '#155ee1');
+    await expectColor('m', '#d52a3e');
+    await expectColor('po', '#874cc8');
+    await expectColor('k', '#b2b9c3');
+    await expectColor('s', '#b2b9c3');
+    await shot('dictado');
+    await click('report');
+    for (const [id, label] of [
+      ['fc', 'Competente'],
+      ['m', 'Incompetente · 6 mm'],
+      ['po', 'Trombosis'],
+      ['s', '3,5 mm'],
+    ]) {
+      assert((await page.locator('#report [data-a="edit:D:' + id + '"]').innerText()).includes(label), id);
+    }
+    await download('pdf', 'tmp/pdfs/auto.pdf');
+    await resetCase();
+    await page.fill('#typed', 'Poplítea izquierda competente.');
+    await waitApplied();
+    await expectColor('po', '#155ee1');
+    await page.fill('#typed', 'Poplítea izquierda incompetente.');
+    await waitApplied();
+    await expectColor('po', '#d52a3e');
+    await page.fill('#typed', 'Poplítea izquierda incompetente. Observaciones: prueba de edición.');
+    await waitApplied();
+    await page.fill('#typed', 'Poplítea izquierda incompetente. Observaciones: segunda edición.');
+    await click('report'); // immediate navigation must finish the pending input
+    assert.equal(await page.inputValue('#notes'), 'segunda edición');
+    await click('freshText');
+    await page.fill('#typed', 'Femoral común izquierda competente');
+    await waitApplied();
+    assert((await page.locator('#report [data-a="edit:I:fc"]').innerText()).includes('Competente'));
+    await click('explore');
+    await expectColor('fc', '#155ee1');
+    await expectColor('po', '#d52a3e');
+    await resetCase();
+    await page.fill('#typed', 'Safena menor izquierda incompetente.');
+    await click('clear');
+    await page.waitForTimeout(1000);
+    assert.equal(await page.locator('#protocol .count').innerText(), '0 / 28');
+    await page.fill('#typed', 'Se observa posible trombosis en poplítea.');
+    await click('report');
+    assert((await page.locator('#report .unresolved').innerText()).includes('posible trombosis'));
+    assert.equal(await page.locator('#report .count').innerText(), '0 / 28');
+    await resetCase();
     await click('demo');
     await shot('bilateral');
     await download('pdf', 'output/pdf/CartoVena-ejemplo.pdf');
@@ -139,6 +212,10 @@ const { chromium } = require('playwright-core'),
     await page.close({ runBeforeUnload: false });
     page = await browser.newPage({ viewport: { width: 1290, height: 850 } });
     await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: { getUserMedia: async () => ({ getAudioTracks: () => [{ stop() {} }] }) },
+        configurable: true,
+      });
       class Mock {
         static async available() {
           return 'available';
@@ -150,8 +227,12 @@ const { chromium } = require('playwright-core'),
           if (!v) throw Error('remote');
         }
         start() {
-          window.hear = (s) =>
-            this.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: s } }] });
+          window.hear = (s, final = true) =>
+            this.onresult({ resultIndex: 0, results: [{ isFinal: final, 0: { transcript: s } }] });
+          window.endSpeech = () => this.onend?.();
+        }
+        stop() {
+          this.onend?.();
         }
         abort() {}
       }
@@ -160,6 +241,35 @@ const { chromium } = require('playwright-core'),
     await start();
     await click('mic');
     const hear = (text) => page.evaluate((s) => window.hear(s), text);
+    await hear('Safena magna izquierda incompetente de cinco milímetros.');
+    assert((await page.locator('#feedback').innerText()).includes('rodilla'));
+    await expectColor('m', '#b2b9c3');
+    await hear('En el muslo.');
+    await expectColor('m', '#d52a3e');
+    assert.equal(await page.locator('#feedback .warn').count(), 0);
+    await hear('Y en la pierna competente.');
+    await expectColor('l', '#155ee1');
+    await hear('Poplítea competente');
+    await hear('Poplítea con trombosis');
+    await expectColor('po', '#874cc8');
+    await page.evaluate(() => window.hear('Femoral común competente', false));
+    await expectColor('fc', '#b2b9c3');
+    await click('mic');
+    await expectColor('fc', '#155ee1');
+    await hear('Femoral común incompetente');
+    await expectColor('fc', '#155ee1');
+    await click('mic');
+    await page.evaluate(() => {
+      window.hear('Femoral profunda incompetente', false);
+      window.endSpeech();
+    });
+    await expectColor('fp', '#d52a3e');
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.hear('Safena menor competente', false));
+    await page.waitForTimeout(1850);
+    await expectColor('s', '#155ee1');
+    await resetCase();
+    await click('mic');
     await hear(
       'Safena magna derecha en muslo incompetente de seis milímetros con reflujo de uno coma ocho segundos.',
     );

@@ -1,6 +1,6 @@
 {
   "name": "anita-exploracion-vascular-mmii",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "CartoVena · Cartografía venosa local para cirugía vascular",
   "scripts": {
     "test": "node tests.mjs",

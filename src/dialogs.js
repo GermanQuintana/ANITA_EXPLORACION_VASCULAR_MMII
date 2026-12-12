@@ -207,8 +207,8 @@ function guide() {
     t('Guía de dictado', 'Dictation guide'),
     '<p>' +
       t(
-        'Activa el micrófono una vez y acepta los permisos del sistema. Habla en frases cortas y deja una pausa entre hallazgos. Indica el lado al empezar. «Bilateral» aplica cada hallazgo a ambos lados hasta cambiar la selección.',
-        'Start the microphone once and grant system permissions. Speak in short phrases with a pause between findings. State the side first. Bilateral applies each finding to both sides until you change it.',
+        'Activa el micrófono una vez y acepta los permisos del sistema. Habla en frases cortas y deja una pausa entre hallazgos. También puedes escribir, pegar o dictar con el teclado en «Transcripción». Los hallazgos se incorporan automáticamente al mapa y al informe. Indica el lado al empezar. «Bilateral» aplica cada hallazgo a ambos lados hasta cambiar la selección.',
+        'Start the microphone once and grant system permissions. Speak in short phrases with a pause between findings. You can also type, paste or use keyboard dictation in Transcript. Findings automatically update the map and report. State the side first. Bilateral applies each finding to both sides until you change it.',
       ) +
       '</p><h3>' +
       t('Prueba una frase', 'Try a phrase') +
@@ -228,8 +228,8 @@ function guide() {
       ) +
       '</p><p>' +
       t(
-        'Indica muslo, rodilla o pierna para la safena magna. Los tiempos se registran sin deducir competencia. Tras revisar los datos, marca la casilla del informe o di «confirmar revisión» en esa vista para retirar la marca de borrador. El segmento competente aparece en azul, el incompetente en rojo y el que está sin valorar en gris suave. El mapa muestra diámetro (Ø) y tiempo de reflujo. Di «ver uniones» o «ver mapa» para cambiar de vista. En pausa se mantiene el micrófono para reconocer «reanudar dictado». Al detenerlo se libera.',
-        'Specify thigh, knee or leg for the great saphenous vein. Times do not determine competence automatically. After checking the report, use its review checkbox or say “confirm review” on that screen to remove the draft label. Blue means competent, red means incompetent and light gray means unassessed. The map shows diameter (Ø) and reflux duration. Say “show junctions” or “show map” to change views. While paused, the microphone listens for “resume dictation”. Stop to release it.',
+        'Indica muslo, rodilla o pierna para la safena magna. Los tiempos se registran sin deducir competencia. Tras revisar los datos, marca la casilla del informe o di «confirmar revisión» en esa vista para retirar la marca de borrador. El gris indica valoración pendiente, el azul competencia, el rojo incompetencia y el morado trombosis. El morado tiene prioridad. El mapa muestra diámetro (Ø) y tiempo de reflujo. Di «ver uniones» o «ver mapa» para cambiar de vista. En pausa se mantiene el micrófono para reconocer «reanudar dictado». Al detenerlo se libera.',
+        'Specify thigh, knee or leg for the great saphenous vein. Times do not determine competence automatically. After checking the report, use its review checkbox or say “confirm review” on that screen to remove the draft label. Blue means competent, red means incompetent, light gray means pending and purple indicates thrombosis. Purple takes priority. The map shows diameter (Ø) and reflux duration. Say “show junctions” or “show map” to change views. While paused, the microphone listens for “resume dictation”. Stop to release it.',
       ) +
       '</p>' +
       option('ref', t('Criterios y anatomía', 'Criteria and anatomy'), 'book-open'),
@@ -285,8 +285,8 @@ function policy(k) {
         'Name or ID, date of birth, clinician details, dictation, drawings and findings are used to prepare the report. The app keeps them in memory. A new exam clears the session and undo history. There is no account, central database or automatic sending.',
       ),
       t(
-        'El micrófono requiere permiso. El reconocimiento se limita al dispositivo. La aplicación no guarda audio. La instalación de paquetes de voz puede necesitar internet. Los archivos exportados y las copias del portapapeles siguen bajo control del usuario y del sistema operativo. Los estudios editables se cifran con tu contraseña. Los PDF y PNG se exportan sin cifrar. Usa solo canales autorizados.',
-        'The microphone requires permission. Recognition is restricted to the device. The app does not save audio. Speech pack installation may require internet. Exports and clipboard copies remain under user and operating system control. Editable exams use password encryption. PDFs and PNGs are unencrypted. Use only approved channels.',
+        'El micrófono requiere permiso. El dictado integrado exige reconocimiento en el dispositivo. Si usas el dictado del teclado, revisa los ajustes y la privacidad de ese servicio. La aplicación no guarda audio. La instalación de paquetes de voz puede necesitar internet. Los archivos exportados y las copias del portapapeles siguen bajo control del usuario y del sistema operativo. Los estudios editables se cifran con tu contraseña. Los PDF y PNG se exportan sin cifrar. Usa solo canales autorizados.',
+        'The microphone requires permission. Built-in dictation requires on-device recognition. If using keyboard dictation, review that service’s settings and privacy terms. The app does not save audio. Speech pack installation may require internet. Exports and clipboard copies remain under user and operating system control. Editable exams use password encryption. PDFs and PNGs are unencrypted. Use only approved channels.',
       ),
       t(
         'Antes de tratar datos reales, el centro debe identificar al responsable y a su delegado de protección de datos, fijar finalidad, base jurídica, excepción para datos de salud, destinatarios, transferencias y conservación e informar sobre acceso, rectificación, supresión, limitación, oposición y portabilidad cuando procedan. En España se puede reclamar ante la AEPD.',
@@ -309,7 +309,7 @@ function policy(k) {
   popup(
     name,
     body.map((s) => '<p>' + s + '</p>').join('') +
-      '<div class="muted">CartoVena 1.0 · 12/12/2026</div>' +
+      '<div class="muted">CartoVena 1.2 · 12/12/2026</div>' +
       Object.entries(pages)
         .filter(([a]) => a !== k)
         .map(([a, [title]]) => option(a, title, 'chevron-right'))
@@ -317,7 +317,8 @@ function policy(k) {
   );
 }
 function reset(demo) {
-  stopMic();
+  cancelTyping();
+  stopMic(false);
   $('#report').innerHTML = '';
   modal.innerHTML = '';
   window.shareFile = null;
@@ -373,6 +374,8 @@ function reset(demo) {
 }
 function run(action) {
   const [a, k, id] = action.split(':');
+  if (!['apply', 'freshText', 'clear', 'replace'].includes(a)) flushTyping();
+  editBatch = null;
   if (!['pick', 'install', 'encrypt', 'decrypt', 'save', 'remove', 'saveP'].includes(a)) modal.close();
   switch (a) {
     case 'close':
@@ -442,12 +445,43 @@ function run(action) {
     case 'mic':
       toggleMic();
       break;
+    case 'keyboard':
+      stopMic();
+      $('#typed').focus();
+      $('#typed').setSelectionRange($('#typed').value.length, $('#typed').value.length);
+      toast(
+        t(
+          'Activa el dictado del teclado aquí o pega la transcripción.',
+          'Start keyboard dictation here or paste the transcript.',
+        ),
+      );
+      break;
     case 'install': {
       let r = window.SpeechRecognition || window.webkitSpeechRecognition;
-      modal.close();
+      const notice = t(
+        'Descargando el idioma para el dictado local…',
+        'Downloading the language for on-device dictation…',
+      );
+      popup(
+        t('Dictado local', 'Local dictation'),
+        '<p id="installing" role="status">' + notice + '</p>',
+        cancel(),
+      );
+      const message = $('#installing');
+      if (!r?.install) return voiceProblem(t('Instalación no disponible', 'Installation not available'));
       r.install({ langs: [t('es-ES', 'en-US')], processLocally: true })
-        .then((ok) => (ok ? toggleMic() : voiceProblem(t('Instalación fallida', 'Installation failed'))))
-        .catch((err) => voiceProblem(err.message));
+        .then((ok) => {
+          if (!modal.open || !message.isConnected) return;
+          if (!ok) return voiceProblem(t('Instalación fallida', 'Installation failed'));
+          popup(
+            t('Idioma instalado', 'Language installed'),
+            '<p>' + t('Ya puedes dictar en este equipo.', 'You can now dictate on this device.') + '</p>',
+            btn('mic', t('Iniciar dictado', 'Start dictation'), 'mic', 'btn primary'),
+          );
+        })
+        .catch((err) => {
+          if (modal.open && message.isConnected) voiceProblem(err.message);
+        });
       break;
     }
     case 'example':
@@ -461,6 +495,7 @@ function run(action) {
       break;
     case 'freshText':
     case 'clear':
+      cancelTyping();
       manual = '';
       log = [];
       renderVoice();
@@ -586,7 +621,10 @@ document.addEventListener('click', (e) => {
     return;
   }
   let hit = e.target.closest('[data-v]');
-  if (hit && tool === 'select') edit(hit.closest('[data-side]').dataset.side, hit.dataset.v);
+  if (hit && tool === 'select') {
+    flushTyping();
+    edit(hit.closest('[data-side]').dataset.side, hit.dataset.v);
+  }
 });
 document.addEventListener('input', (e) => {
   let k = e.target.id;
@@ -599,8 +637,18 @@ document.addEventListener('input', (e) => {
     setApproved(false);
     if ($('#approved')) $('#approved').checked = false;
   }
-  if (k === 'typed') manual = e.target.value;
+  if (k === 'typed') queueTyping(e.target);
   if (['notes', 'conclusion'].includes(k)) obj[k] = e.target.value;
+});
+document.addEventListener('compositionstart', (e) => {
+  if (e.target.id !== 'typed') return;
+  clearTimeout(typedTimer);
+  composing = true;
+});
+document.addEventListener('compositionend', (e) => {
+  if (e.target.id !== 'typed') return;
+  composing = false;
+  queueTyping(e.target);
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && expanded && !modal.open) {

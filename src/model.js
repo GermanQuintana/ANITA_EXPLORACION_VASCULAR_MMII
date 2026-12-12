@@ -26,13 +26,20 @@ const fresh = () => ({
   strokes: { D: [], I: [] },
   demo: false,
 });
-const palette = { empty: '#b2b9c3', good: '#155ee1', bad: '#d52a3e', clot: '#874cc8', other: '#c07c18' };
+// A measurement counts as a recorded finding, but says nothing about competence.
+const pendingColor = '#b2b9c3';
+const palette = {
+  empty: pendingColor,
+  good: '#155ee1',
+  bad: '#d52a3e',
+  clot: '#874cc8',
+  other: pendingColor,
+};
 const legend = {
-  empty: 'Sin valorar',
+  empty: 'Pendiente de valoración',
   good: 'Competente',
   bad: 'Incompetente',
   clot: 'Trombosis',
-  other: 'Otros datos',
 };
 const dict = [
   ['fc', 0, 'Femoral común', 'D', 1, 'femoral comun|vfc'],
@@ -294,7 +301,7 @@ function extract(t) {
   t = t
     .replace(/\s+/g, ' ')
     .replace(
-      /\b(?:sin (?:evidencia|signos|datos) de|ausencia de|libre de|no hay|no se (?:observa|aprecia|evidencia)|negativ[ao] para|no) (trombosis|tvp|tvs|reflujo)\b/g,
+      /\b(?:sin (?:evidencia|signos|datos) de|ausencia de|libre de|no hay|no (?:tiene|presenta)|no se (?:observa|aprecia|evidencia|visualiza|ve)|negativ[ao] para|no) (trombosis|tvp|tvs|reflujo)\b/g,
       'sin $1',
     );
   if (
@@ -386,7 +393,11 @@ function extract(t) {
   const rest = rem
     .replace(/\b1 (?=(?:diametro|reflujo|tiempo|calibre|variante|trombosis)\b)/g, '')
     .replace(
-      /\b(?:pasamos|ahora|vamos|seleccionar|cambiar?|miembros?|inferiores?|piernas?|lados?|venas?|del|las?|los?|el|se|un|una|es|son|esta|estan|de|por|para|a|al|en|y|con|sin|no|que|a nivel|nivel|mide|miden|presentan?|corregir|corrige|rectifico|observamos|vemos|valoramos|exploramos|muslo|rodilla|pantorrilla|sistema|venoso|profundo|superficial|sv[ps])\b/g,
+      /\b(?:se (?:observa|aprecia|visualiza|evidencia|ve|encuentra|muestra|objetiva|constata|identifica)n?|podemos (?:ver|observar|apreciar)|quiero (?:anotar|marcar)|me encuentro|estamos en|estamos viendo|como|tiene[n]?|tenemos|hay|existe|muestra[n]?|encontramos|veo|observo|presenta[n]?|marca|marcar|anota|anotar|registra|registrar|apunta|pon|poner|segmento|tramo|nivel|a la altura de|resultado|correccion|rectifica|diametro de|ademas|tambien)\b/g,
+      '',
+    )
+    .replace(
+      /\b(?:pasamos|ahora|vamos|seleccionar|cambiar?|miembros?|inferior(?:es)?|piernas?|lados?|venas?|del|las?|los?|el|se|un|una|es|son|esta|estan|de|por|para|a|al|en|y|e|con|sin|no|que|a nivel|nivel|mide|miden|presentan?|corregir|corrige|rectifico|observamos|vemos|valoramos|exploramos|muslo|rodilla|pantorrilla|sistema|venoso|profundo|superficial|sv[ps])\b/g,
       '',
     )
     .replace(
@@ -408,13 +419,30 @@ function extract(t) {
 function parse(raw, active, previous) {
   let clean = numbers(
     normalize(raw)
+      .replace(/[\t ]+/g, ' ')
+      .replace(
+        /\b(?:una|un) (?=(?:vena|miembro|segmento|safena|femoral|poplitea|trombosis|diametro|calibre|tiempo|reflujo)\b)/g,
+        '',
+      )
+      .replace(/\b(?:in|im) competente(s?)\b/g, 'incompetente$1')
+      // The Spanish speech engine can join "menor es" before a singular adjective.
+      .replace(
+        /\b(safena|zafena) (menor|mayor)es (?=(?:incompetente|competente|insuficiente|permeable|compresible)\b)/g,
+        '$1 $2 es ',
+      )
+      .replace(/\b(?:safena|zafena) (?:magna|mayor|interna)\b/g, 'safena magna')
+      .replace(/\b(?:safena|zafena) (?:menor|externa|pequena)\b/g, 'safena menor')
+      .replace(/\b(?:safena|zafena) magna a nivel (?:del|de la) (muslo|rodilla|pierna)\b/g, 'safena magna $1')
+      .replace(/\b(?:vena )?femoral,? comun\b/g, 'femoral comun')
+      .replace(/\b(?:safeno|zafeno)[ -](femoral|poplitea)\b/g, 'safeno$1')
       .replace(/\bzafena\b/g, 'safena')
-      .replace(/\b(?:safeno|zafeno) (femoral|poplitea)\b/g, 'safeno$1')
       .replace(/([a-z])[-–](?=[a-z])/g, '$1 ')
+      .replace(/(\d)(mm|cm|ms|s)\b/g, '$1 $2')
       .replace(/\s+/g, ' '),
   ).replace(/\b(?:v f c|u s f|u s p|v s m|v f p|t v p)\b/g, (x) => x.replaceAll(' ', ''));
   let edits = [],
     pending = [],
+    needsSegment = false,
     focus = previous;
   // Keep decimal separators intact. A side stated after a vessel applies to that vessel.
   let chunks = clean
@@ -422,6 +450,31 @@ function parse(raw, active, previous) {
     .map((x) => x.trim())
     .filter(Boolean);
   for (let chunk of chunks) {
+    // The leg selected for the exam is different from the calf segment.
+    chunk = chunk.replace(
+      /\b(?:pierna|miembro inferior) (derech[ao]|izquierd[ao])(?=[,: ]+(?:la |vena |en |la vena )*(?:safena|vsm)\b)/g,
+      '$1',
+    );
+    if (/\b(?:safena magna|vsm)\b/.test(chunk) || ['m', 'l', 'k'].includes(focus)) {
+      chunk = chunk.replace(
+        /(?:,\s*|\by\s+)(?:a nivel (?:de la|del) |en (?:la |el )?)(muslo|rodilla|pierna|pantorrilla)\b/g,
+        (match, segment, pos) => {
+          const before = chunk.slice(0, pos);
+          if (
+            !/\b(?:muslo|rodilla|pierna|pantorrilla)\b/.test(before) ||
+            !/\b(?:incompetente|competente|permeable|insuficiente|mm|milimetros?|trombosis)\b/.test(before)
+          )
+            return match;
+          return ', safena magna ' + segment;
+        },
+      );
+      if (['m', 'k', 'l'].includes(focus) && !dict.some((v) => chunk.match(v.re))) {
+        chunk = chunk.replace(
+          /^(?:y )?(?:en (?:el |la )?|a nivel de la |a nivel del )?(muslo|rodilla|pierna|pantorrilla)\b(?! (?:derecha|izquierda))/,
+          'safena magna $1',
+        );
+      }
+    }
     // Apply a stated set of shared findings only to the explicitly enumerated vessels.
     const shared = chunk.match(/^sistema venoso profundo ([^:]+):\s*(.+)$/);
     if (
@@ -459,7 +512,7 @@ function parse(raw, active, previous) {
       if (!content && s.length) continue;
       if (
         !focus ||
-        !/^(?:(?:y|con|de|corregir|corrige|rectifico) )*(?:diametro|calibre|reflujo|tiempo|\d|incompetente|competente|permeable|compresible|no compresible|no hay|sin|trombosis|con|valsalva|compresion distal)\b/.test(
+        !/^(?:(?:y|con|de|es|esta|se encuentra|mide|presenta|tiene|corregir|corrige|rectifico) )*(?:diametro|calibre|reflujo|tiempo|\d|incompetente|competente|insuficiente|permeable|compresible|no compresible|no hay|sin|trombosis|trombosada|con|valsalva|compresion distal)\b/.test(
           chunk,
         )
       ) {
@@ -478,9 +531,15 @@ function parse(raw, active, previous) {
         tail = chunk.slice(m.end, end);
       let nextPrefix = '';
       if (list[j + 1]) {
-        let split = tail.match(
-          /(?:,\s*|\by\s+|\s+)(?=(?:(?:en|de|la|el|las|miembro|inferior|lado|pierna|vena|venas|pasamos|al|a|ahora)\s+)*(?:derech[oa]|izquierd[oa]|mid|mii|ambas|bilateral|trombosis en|tvp en|insuficiencia de)\b[^,:]*[:,]?\s*(?:(?:vena|venas|la|las|de|en)\s+)*$)/,
-        );
+        // A preposed finding belongs to the next vessel. Keep any negation or
+        // uncertainty attached to it, including in continuous dictation.
+        const split =
+          tail.match(
+            /(?:,\s*|\b(?:y|e)\s+|\s+)(?=(?:(?:en|de|la|el|las|miembro|inferior|lado|pierna|vena|venas|pasamos|al|a|ahora)\s+)*(?:derech[oa]|izquierd[oa]|mid|mii|ambas|bilateral)\b\s*[:,]?\s*(?:(?:vena|venas|la|las|de|en)\s+)*$)/,
+          ) ||
+          tail.match(
+            /(?:,\s*|\b(?:y|e)\s+)(?=(?:(?:se (?:observa|aprecia|evidencia)|hay|existe|vemos) )?(?:(?:no (?:se observa|se aprecia|hay)|sin|sin signos de|ausencia de|sospecha de|descartar|posible) )?(?:trombosis|tvp|tvs|insuficiencia|incompetencia|reflujo) (?:de|en) (?:(?:las?|venas?) )*$)/,
+          );
         if (split && Object.keys(extract(tail.slice(0, split.index)).patch).length) {
           nextPrefix = tail.slice(split.index);
           tail = tail.slice(0, split.index);
@@ -498,13 +557,28 @@ function parse(raw, active, previous) {
           continue;
         }
       }
-      if (id === 'm' && list[j + 1]?.id !== 'l' && /\b(?:pierna|rodilla)\b/.test(tail))
-        id = /rodilla/.test(tail) ? 'k' : 'l';
+      const segments = new Set(
+        (m.word + ' ' + info)
+          .match(/\b(?:muslo|rodilla|pierna|pantorrilla)\b/g)
+          ?.map((s) => (s === 'pantorrilla' ? 'pierna' : s)),
+      );
+      if (id === 'm' && !/muslo|femoral/.test(m.word) && segments.size === 1) {
+        if (segments.has('rodilla')) id = 'k';
+        if (segments.has('pierna')) id = 'l';
+      }
       let { patch, problem } = extract(info.replace(sideRE, ''));
       const nakedMagna =
         id === 'm' && m.word && !/muslo|femoral/.test(m.word) && !/(?:en el |del )?muslo/.test(info);
-      if (nakedMagna || new Set(side).size > 1 || /\b(?:sistema|todas|resto|bilaterales)\b/.test(info))
+      if (
+        new Set(side).size > 1 ||
+        (['m', 'k', 'l'].includes(id) && segments.size > 1) ||
+        /\b(?:sistema|todas|resto|bilaterales)\b/.test(info)
+      )
         problem = true;
+      if (nakedMagna) {
+        needsSegment = !problem && chunks.length === 1 && list.length === 1;
+        problem = true;
+      }
       if (!problem && !Object.keys(patch).length && list.length === 1 && m.word) {
         focus = id;
         continue;
@@ -533,5 +607,5 @@ function parse(raw, active, previous) {
       prefix = nextPrefix;
     }
   }
-  return { edits, active, focus, pending: [...new Set(pending)] };
+  return { edits, active, focus, needsSegment, pending: [...new Set(pending)] };
 }

@@ -81,7 +81,7 @@ function drawing(leg, data, unions = false) {
   function label(id, name, x, cy, anchor, wide = false) {
     const d = data[leg][id] || {},
       status = state(d);
-    const colorText = status === 'empty' ? '#415471' : status === 'other' ? '#935b0b' : color(id);
+    const colorText = color(id) === pendingColor ? '#49586d' : color(id);
     const note = annotation(d);
     const lines =
       !wide && name.length > 15 && name.includes(' ')
@@ -103,15 +103,7 @@ function drawing(leg, data, unions = false) {
   }
   const defs = `<defs><linearGradient id="skin${key}"><stop stop-color="#bfcfe0"/><stop offset=".14" stop-color="#e0e9f4"/><stop offset=".31" stop-color="#eff4fa"/><stop offset=".58" stop-color="#f8fbff"/><stop offset=".79" stop-color="#e8eff7"/><stop offset="1" stop-color="#c1d1e4"/></linearGradient><linearGradient id="fade${key}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient></defs>`;
   function channel([id, path, w, dash = '']) {
-    const d = data[leg][id] || {};
-    const c =
-        d.val === 'Competente'
-          ? palette.good
-          : d.val === 'Incompetente'
-            ? palette.bad
-            : state(d) === 'other'
-              ? palette.empty
-              : color(id),
+    const c = color(id),
       active = c !== palette.empty,
       size = w + (active ? 1.25 : 0);
     return `<g data-v="${id}" fill="none" stroke-linecap="round" stroke-linejoin="round"><title>${tr(byId[id].name)} · ${details({ ...data[leg][id], note: '' })}</title><path stroke="transparent" stroke-width="${Math.max(w, 10)}" d="${path}"/><path d="${path}" stroke="${c}" stroke-opacity=".14" stroke-width="${size + 2}" stroke-dasharray="${dash || 'none'}"/><path stroke="${c}" stroke-width="${size}" d="${path}" stroke-dasharray="${dash || 'none'}"/><path d="${path}" stroke="white" stroke-opacity=".24" stroke-width="${size * 0.26}" transform="translate(-.6)" stroke-dasharray="${dash || 'none'}"/></g>`;

@@ -113,12 +113,13 @@ final class LocalDictation {
       ? [
         "saphenofemoral", "saphenopopliteal", "great saphenous", "Giacomini", "common femoral",
         "popliteal", "Valsalva", "generate PDF", "incompetent", "peroneal", "tibial",
-        "compressible",
+        "compressible", "competent", "thrombosis", "thrombosed", "in the thigh", "left", "right",
       ]
       : [
         "safenofemoral", "safenopoplítea", "safena magna", "safena menor", "femoral común",
         "Giacomini", "poplítea", "Valsalva", "gemelares", "peroneas", "tibiales", "incompetente",
         "compresible", "reflujo", "generar PDF", "válvula preterminal", "trombosis",
+        "competente", "trombosada", "femoral profunda", "en el muslo", "izquierda", "derecha",
       ]
     line = ""
     lock.lock()
@@ -197,7 +198,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
       backing: .buffered, defer: false)
     window.contentView = view
     window.minSize = NSSize(width: 750, height: 640)
-    window.title = "CartoVena"
+    window.title = "CartoVena · 1.2"
     window.delegate = self
     window.center()
     let menu = NSMenu()
@@ -243,18 +244,58 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
       view.evaluateJavaScript(
         """
         if (!window.crypto.subtle) throw Error("WebCrypto unavailable");
-        document.querySelector('[data-a=demo]').click();
-        document.querySelector('[data-a=more]').click();
-        document.querySelector('[data-a=draft]').click();
-        document.querySelector('#f-pass').value = document.querySelector('#f-again').value = 'synthetic-test-only';
-        document.querySelector('[data-a=encrypt]').click()
+        const el = document.getElementById('typed');
+        el.value = 'La vena femoral común derecha se encuentra permeable y competente.';
+        el.dispatchEvent(new Event('input',{bubbles:true}));
         """
       ) { _, err in
         if let err = err {
           print(err)
           exit(1)
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.25) {
+          self.view.evaluateJavaScript(
+            "document.querySelector('#listen').click()", completionHandler: nil)
+        }
       }
+    }
+  }
+  private func testSpeech(_ id: Int) {
+    // Test the same native bridge as real dictation without starting an audio session.
+    speech.emit("partial", "Safena magna", id)
+    speech.emit("final", "Safena magna derecha en muslo incompetente de seis milímetros.", id)
+    speech.emit("partial", "Poplítea derecha con trombosis", id)
+    view.evaluateJavaScript(
+      """
+      document.querySelector('#listen').click();
+      function checkMap(id, color) {
+        if (!document.querySelector('[data-v="' + id + '"] path[stroke="' + color + '"]')) throw Error('Map ' + id);
+      }
+      checkMap('fc','#155ee1');
+      checkMap('m','#d52a3e');
+      checkMap('po','#874cc8');
+      checkMap('k','#b2b9c3');
+      document.querySelector('[data-a=report]').click();
+      for (const word of ['Competente','Incompetente','6 mm','Trombosis','3 / 28']) {
+        if (!document.querySelector('#report').innerText.includes(word)) throw Error('Report ' + word);
+      }
+      if (document.querySelector('#feedback .warn')) throw Error('Pending phrase');
+      document.querySelector('[data-a=more]').click();
+      document.querySelector('[data-a=draft]').click();
+      document.querySelector('#f-pass').value = document.querySelector('#f-again').value = 'synthetic-test-only';
+      document.querySelector('[data-a=encrypt]').click()
+      """
+    ) { _, err in
+      if let err = err {
+        print(err)
+        exit(1)
+      }
+      print("WKWebView auto-input, speech bridge, stop, 4 colors, report OK")
+      print(
+        "On-device ES supported",
+        SFSpeechRecognizer(locale: Locale(identifier: "es-ES"))?.supportsOnDeviceRecognition
+          == true,
+        "already authorized", SFSpeechRecognizer.authorizationStatus() == .authorized)
     }
   }
   func webView(
@@ -295,7 +336,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
     case "stop": speech.stop()
     case "lang": en = data["en"] as? Bool ?? false
     case "listen":
-      if let lang = data["lang"] as? String, let id = data["id"] as? Int { speech.start(lang, id) }
+      if let lang = data["lang"] as? String, let id = data["id"] as? Int {
+        if check { testSpeech(id) } else { speech.start(lang, id) }
+      }
     case "copy":
       if let s = data["text"] as? String {
         NSPasteboard.general.clearContents()
@@ -310,7 +353,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScr
         if file.hasSuffix(".cartovena") {
           guard bytes.starts(with: Data("CV01".utf8)) else { exit(1) }
           print("WKWebView encrypted draft", bytes.count)
-          view.evaluateJavaScript("document.querySelector('[data-a=pdf]').click()", completionHandler: nil)
+          view.evaluateJavaScript(
+            "document.querySelector('[data-a=pdf]').click()", completionHandler: nil)
           return
         }
         let pass = bytes.starts(with: Data("%PDF".utf8)) && bytes.count > 30000

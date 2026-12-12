@@ -14,6 +14,7 @@ const words = {
   Superficial: 'Superficial',
   Perforante: 'Perforator',
   'Sin valorar': 'Not assessed',
+  'Pendiente de valoración': 'Pending assessment',
   'Otros datos': 'Other findings',
   Competencia: 'Competence',
   Competente: 'Competent',
@@ -180,6 +181,11 @@ function translateSpeech(input) {
     ['point', 'coma'],
     ['and', 'y'],
     ['with', 'con'],
+    ['there is|there are', 'hay'],
+    ['shows?|has|have', 'presenta'],
+    ['measures?|measuring', 'mide'],
+    ['on the', 'en la'],
+    ['(?:thrombosis|trombosis) (?:in|of)', 'trombosis en'],
     ['veins?|the|in|of|at|is|are|a', ''],
     ['without', 'sin'],
     ['possible|appears|maybe|cannot|negative', 'posible'],
@@ -189,7 +195,7 @@ function translateSpeech(input) {
     ['acute', 'aguda'],
     ['proximal', 'proximal'],
   ];
-  let s = normalize(input).replaceAll('-', ' ');
+  let s = normalize(input).replace(/([a-z])-(?=[a-z])/g, '$1 ');
   const n =
     'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
       ' ',
